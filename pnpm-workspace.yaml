@@ -6,6 +6,8 @@ allowBuilds:
   '@swc/core': true
   electron: true
   electron-builder: true
+  # Windows packages use NSIS; this Squirrel-specific script is not needed.
+  electron-winstaller: false
   esbuild: true
   keytar: true
   sharp: true

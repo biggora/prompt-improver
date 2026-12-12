@@ -32,7 +32,7 @@ jobs:
           node-version: 24
           cache: "pnpm"
 
-      # electron-builder 25's node-gyp 9 supports VS 2022 and Python 3.11.
+      # Use the pinned Windows image and Python for native Electron rebuilds.
       - name: Set up Python for Windows native rebuilds
         if: runner.os == 'Windows'
         uses: actions/setup-python@v5
