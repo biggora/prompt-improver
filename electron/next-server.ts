@@ -30,13 +30,13 @@ interface StartOptions {
 }
 
 function resolveStandalonePath(): string {
-  // In dev: <repo>/.next/standalone/server.js
-  // In packaged build: resources/app.asar/.next/standalone/server.js (relative to app root)
-  const candidates = [
-    path.join(app.getAppPath(), ".next", "standalone", "server.js"),
-    path.join(process.resourcesPath || "", "app.asar", ".next", "standalone", "server.js"),
-    path.join(process.cwd(), ".next", "standalone", "server.js"),
-  ];
+  // Next starts in its own directory, which must be outside the ASAR archive.
+  const candidates = app.isPackaged
+    ? [path.join(process.resourcesPath, "next-standalone", "server.js")]
+    : [
+        path.join(app.getAppPath(), ".next", "standalone", "server.js"),
+        path.join(process.cwd(), ".next", "standalone", "server.js"),
+      ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }

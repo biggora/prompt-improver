@@ -13,6 +13,7 @@ jobs:
   test:
     name: Verify (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -66,3 +67,8 @@ jobs:
           if (-not (Get-ChildItem release -Filter '*.exe' -File -ErrorAction SilentlyContinue)) {
             throw 'Windows installer was not produced'
           }
+
+      - name: Smoke-test the packaged Windows app
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        run: ./scripts/smoke-windows-package.ps1

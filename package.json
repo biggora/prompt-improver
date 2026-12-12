@@ -62,8 +62,8 @@
     "autoprefixer": "^10.4.14",
     "concurrently": "^9.1.2",
     "cross-env": "^7.0.3",
-    "electron": "^39.8.10",
-    "electron-builder": "^25.1.8",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
     "eslint": "^9.39.2",
     "eslint-config-next": "^16.0.0",
     "fake-indexeddb": "^6.2.0",
@@ -82,13 +82,20 @@
     },
     "files": [
       "dist-electron/**/*",
-      ".next/standalone/**/*",
-      ".next/static/**/*",
       "public/**/*",
       "!**/node_modules/**/{CHANGELOG.md,README.md,readme.md,.bin}",
       "!**/.{DS_Store,git,gitignore}"
     ],
-    "extraResources": [],
+    "extraResources": [
+      {
+        "from": ".next/standalone",
+        "to": "next-standalone",
+        "filter": [
+          "**/*",
+          ".next/**/*"
+        ]
+      }
+    ],
     "asar": true,
     "asarUnpack": [
       "**/node_modules/keytar/**"
