@@ -9,6 +9,21 @@ if (-not (Test-Path -LiteralPath $server -PathType Leaf)) {
   throw "Standalone server missing: $server"
 }
 
+# Do not fall back to the checkout's node_modules when checking the packaged copy.
+$preflight = @'
+const path = require('node:path');
+const { createRequire } = require('node:module');
+const server = path.resolve(process.argv[1]);
+const located = createRequire(server).resolve('next');
+const rel = path.relative(path.dirname(server), located);
+if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
+  throw new Error('Next resolved outside the packaged resources');
+}
+console.log('Packaged standalone resolves Next from its own resources.');
+'@
+& node -e $preflight $server
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
 $temp = Join-Path ([System.IO.Path]::GetTempPath()) "prompt-improver-smoke-$([guid]::NewGuid())"
 $null = New-Item -ItemType Directory -Path $temp
 $stdout = Join-Path $temp 'app.stdout.log'

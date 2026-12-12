@@ -1,6 +1,9 @@
 packages:
   - .
 
+# Next standalone must survive copying and installing without pnpm symlinks.
+nodeLinker: hoisted
+
 allowBuilds:
   '@parcel/watcher': true
   '@swc/core': true
