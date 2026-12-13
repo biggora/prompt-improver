@@ -11,7 +11,13 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    name: Verify (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
 
     steps:
       - name: Checkout repository
@@ -19,23 +25,56 @@ jobs:
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 9
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: "pnpm"
 
+      # Use the pinned Windows image and Python for native Electron rebuilds.
+      - name: Set up Python for Windows native rebuilds
+        if: runner.os == 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Linux native build prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsecret-1-dev
+
       - name: Install dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Run lint
         run: pnpm run lint
 
       - name: Run unit tests
-        run: pnpm test -- --run
+        run: pnpm run test
 
       - name: Build check
         run: pnpm run build
+
+      - name: Package the Windows app (no publish)
+        if: runner.os == 'Windows'
+        run: |
+          pnpm run prepare:standalone
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm run electron:compile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          pnpm exec electron-builder --win --dir --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Smoke-test the packaged Windows app
+        if: runner.os == 'Windows'
+        timeout-minutes: 3
+        run: ./scripts/smoke-windows-package.ps1
+
+      - name: Build the Windows installer from the tested app (no publish)
+        if: runner.os == 'Windows'
+        run: |
+          pnpm exec electron-builder --win nsis --prepackaged release/win-unpacked --publish never
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Get-ChildItem release -Filter '*.exe' -File -ErrorAction SilentlyContinue)) {
+            throw 'Windows installer was not produced'
+          }

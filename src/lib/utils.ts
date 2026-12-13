@@ -10,24 +10,65 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 /**
- * Parses a JSON response from an AI provider, handling common issues like
- * markdown code blocks, unescaped newlines, and preamble text.
+ * Finds every balanced `{...}` substring in `text`, starting a scan at each
+ * `{` that isn't nested inside an already-discovered candidate. Braces inside
+ * string literals (respecting backslash escapes) are ignored.
  */
-export function parseAIResponse(text: string): ImprovePromptResponse {
-  // Remove markdown code fences
-  const cleaned = text.replace(/```json\s*|```\s*/g, "").trim();
+function findBalancedJsonCandidates(text: string): string[] {
+  const candidates: string[] = [];
 
-  // Find the JSON object boundaries
-  const start = cleaned.indexOf("{");
-  const end = cleaned.lastIndexOf("}");
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== "{") {
+      continue;
+    }
 
-  if (start === -1 || end === -1 || end <= start) {
-    throw new Error("No valid JSON object found in response");
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+
+    for (let j = i; j < text.length; j++) {
+      const char = text[j];
+
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (char === "\\") {
+          escaped = true;
+        } else if (char === '"') {
+          inString = false;
+        }
+        continue;
+      }
+
+      if (char === '"') {
+        inString = true;
+      } else if (char === "{") {
+        depth++;
+      } else if (char === "}") {
+        depth--;
+        if (depth === 0) {
+          end = j;
+          break;
+        }
+      }
+    }
+
+    if (end !== -1) {
+      candidates.push(text.slice(i, end + 1));
+      i = end;
+    }
   }
 
-  // Extract the JSON portion
-  const jsonStr = cleaned.slice(start, end + 1);
+  return candidates;
+}
 
+/**
+ * Attempts to parse a JSON candidate string, falling back to escaping raw
+ * control characters (a common issue with AI-generated JSON) if the first
+ * attempt fails.
+ */
+function tryParseCandidate(jsonStr: string): unknown | undefined {
   try {
     return JSON.parse(jsonStr);
   } catch {
@@ -42,11 +83,76 @@ export function parseAIResponse(text: string): ImprovePromptResponse {
     try {
       return JSON.parse(fixed);
     } catch {
-      console.error(
-        "Failed to parse JSON response:",
-        jsonStr.substring(0, 500),
-      );
-      throw new Error("Invalid JSON response from AI");
+      return undefined;
     }
   }
+}
+
+/**
+ * Normalizes a parsed JSON value into an ImprovePromptResponse. Returns
+ * undefined if the required `improvedPrompt` string is missing/empty.
+ */
+function normalizeImprovePromptResponse(
+  value: unknown,
+): ImprovePromptResponse | undefined {
+  if (typeof value !== "object" || value === null) {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+
+  if (
+    typeof record.improvedPrompt !== "string" ||
+    record.improvedPrompt.length === 0
+  ) {
+    return undefined;
+  }
+
+  const toStringArray = (input: unknown): string[] =>
+    Array.isArray(input)
+      ? input.filter((item): item is string => typeof item === "string")
+      : [];
+
+  return {
+    improvedPrompt: record.improvedPrompt,
+    issues: toStringArray(record.issues),
+    improvements: toStringArray(record.improvements),
+  };
+}
+
+/**
+ * Parses a JSON response from an AI provider, handling common issues like
+ * markdown code blocks, unescaped newlines, and preamble text.
+ */
+export function parseAIResponse(text: string): ImprovePromptResponse {
+  // Remove markdown code fences
+  const cleaned = text.replace(/```json\s*|```\s*/g, "").trim();
+
+  const candidates = findBalancedJsonCandidates(cleaned);
+
+  if (candidates.length === 0) {
+    throw new Error("No valid JSON object found in response");
+  }
+
+  let sawParseable = false;
+
+  for (const candidate of candidates) {
+    const parsed = tryParseCandidate(candidate);
+    if (parsed === undefined) {
+      continue;
+    }
+    sawParseable = true;
+
+    const normalized = normalizeImprovePromptResponse(parsed);
+    if (normalized) {
+      // Prefer the first candidate that actually contains improvedPrompt.
+      return normalized;
+    }
+  }
+
+  if (!sawParseable) {
+    console.error("Failed to parse JSON response:", cleaned.substring(0, 500));
+  }
+
+  throw new Error("Invalid JSON response from AI");
 }
